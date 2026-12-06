@@ -20,6 +20,19 @@ test("部署入口保留可随 Fork 继承的排序前缀和手动运行入口",
 	assert.match(workflow, /^  workflow_dispatch:$/m);
 });
 
+test("部署工作流继承默认关闭计费遥测的 Worker 配置", () => {
+	const template = readFileSync(
+		new URL("../wrangler.example.toml", import.meta.url),
+		"utf8",
+	).replaceAll("\r\n", "\n");
+	assert.match(getStep("Generate wrangler config for CI"), /cp wrangler\.example\.toml wrangler\.ci\.toml/);
+	assert.match(template.split("\n[")[0], /^logpush = false$/m);
+	assert.match(template, /^\[observability\]\nenabled = false\nredact_query_string = true$/m);
+	assert.match(template, /^\[observability\.logs\]\nenabled = false\ninvocation_logs = false$/m);
+	assert.match(template, /^\[observability\.traces\]\nenabled = false$/m);
+	assert.match(template, /^\[observability\.issues\]\nenabled = false$/m);
+});
+
 test("Cloudflare 生产凭据只注入实际调用 Cloudflare 的步骤", () => {
 	const deployJobStart = workflow.indexOf("  deploy:\n");
 	const stepsStart = workflow.indexOf("    steps:\n", deployJobStart);
@@ -139,4 +152,20 @@ test("R2 未开通时工作流移除 FILES binding，已开通时保留目标 bu
 	assert.match(configStep, /if \[\[ "\$R2_AVAILABLE" == "true" \]\]/);
 	assert.match(configStep, /bucket_name = \\"\$\{R2_BUCKET_NAME\}\\"/);
 	assert.match(configStep, /\^\\\[\\\[r2_buckets\\\]\\\]\$\/,\/\^\$\/d/);
+});
+
+test("S3 uses one optional repository secret with safe deployment ordering and no inline expansion", () => {
+  const custom = getStep('Configure custom S3 secret (optional)');
+  const restore = getStep('Restore native R2 selection (optional)');
+  for (const step of [custom, restore, getStep('Ensure Cloudflare resources')]) {
+    assert.match(step, /EDGECHAT_S3: \$\{\{ secrets\.EDGECHAT_S3 \}\}/);
+    assert.doesNotMatch(step.split('run:')[1] || '', /\$\{\{ secrets\./);
+  }
+  assert.match(custom, /printf '%s' "\$EDGECHAT_S3" \| npx wrangler secret put EDGECHAT_S3/);
+  assert.match(custom, /!= "r2"/);
+  assert.match(restore, /== "r2"/);
+  assert.match(restore, /printf '%s' 'r2' \| npx wrangler secret put EDGECHAT_S3/);
+  assert.ok(workflow.indexOf('      - name: Configure custom S3') < workflow.indexOf('      - name: Prepare Worker encryption secret'));
+  assert.ok(workflow.indexOf('      - name: Restore native R2') > workflow.indexOf('      - name: Deploy worker'));
+  assert.doesNotMatch(workflow, /secret delete EDGECHAT_S3/);
 });

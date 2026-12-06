@@ -3,6 +3,22 @@ name = "cfchat"
 main = "worker/src/index.js"
 compatibility_date = "2026-04-05"
 compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
+logpush = false
+
+# 默认关闭持久化遥测，避免常规流量消耗账户共享的 Observability 额度。
+[observability]
+enabled = false
+redact_query_string = true
+
+[observability.logs]
+enabled = false
+invocation_logs = false
+
+[observability.traces]
+enabled = false
+
+[observability.issues]
+enabled = false
 
 [build]
 command = "npm run schema:generate"
@@ -21,7 +37,8 @@ GC_R2_OPERATION_BUDGET = "300"
 SITE_ORIGINS = ""
 R2_DELETE_MAX_RETRY = "8"
 ORPHAN_UPLOAD_RETENTION_DAYS = "1"
-ALLOWED_FILE_TYPES = "image/,video/,audio/,application/pdf,text/"
+# 压缩包和 Office 文档沿用附件下载响应，允许浏览器上报的常见 MIME。
+ALLOWED_FILE_TYPES = "image/,video/,audio/,application/pdf,text/,application/zip,application/x-zip-compressed,application/x-7z-compressed,application/vnd.rar,application/x-rar-compressed,application/x-tar,application/gzip,application/x-gzip,application/msword,application/vnd.ms-excel,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument."
 MAX_FILE_SIZE = "20971520"
 
 # 原生边缘计数不写 D1/KV；相同账户的其他应用应使用不同 namespace_id。
@@ -47,6 +64,7 @@ id = "YOUR_KV_NAMESPACE_ID_HERE"
 
 [[r2_buckets]]
 binding = "FILES"
+# 可选自定义 S3 只需 EDGECHAT_S3 Secret；原生 R2 用户无需更改此块，见 docs/s3-storage.md。
 # Legacy R2 bucket name kept intentionally; code/docs use Edgechat branding.
 bucket_name = "cfchat-files"
 
